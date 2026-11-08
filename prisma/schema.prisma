@@ -1,0 +1,539 @@
+// Prisma Schema for Unified Business Social Hub
+// Multi-tenant architecture with workspace isolation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  OWNER
+  ADMINISTRATOR
+  MANAGER
+  SUPPORT_AGENT
+  ANALYST
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum SocialPlatform {
+  FACEBOOK
+  INSTAGRAM
+  WHATSAPP
+  TELEGRAM
+  X_TWITTER
+  LINKEDIN
+  TIKTOK
+  YOUTUBE
+}
+
+enum SocialAccountStatus {
+  CONNECTED
+  DISCONNECTED
+  EXPIRED
+  REVOKED
+  ERROR
+  PENDING_REAUTH
+}
+
+enum ConversationStatus {
+  OPEN
+  UNASSIGNED
+  ASSIGNED
+  PENDING_CUSTOMER
+  RESOLVED
+  ARCHIVED
+}
+
+enum ConversationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum MessageDirection {
+  INCOMING
+  OUTGOING
+}
+
+enum MessageDeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum AttachmentType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  VOICE_NOTE
+}
+
+enum SubscriptionPlan {
+  FREE_TRIAL
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+}
+
+// -----------------------------------------------------------------------------
+// USER & IDENTITY MODELS
+// -----------------------------------------------------------------------------
+
+model User {
+  id                    String            @id @default(uuid())
+  email                 String            @unique
+  passwordHash          String?
+  name                  String?
+  avatarUrl             String?
+  emailVerified         DateTime?
+  isActive              Boolean           @default(true)
+  isSuperAdmin          Boolean           @default(false)
+  
+  // Security
+  mfaEnabled            Boolean           @default(false)
+  mfaSecret             String?
+  lastLoginAt           DateTime?
+  
+  // Relations
+  memberships           WorkspaceMember[]
+  ownedBusinesses       Business[]        @relation("BusinessOwner")
+  assignedConversations Conversation[]    @relation("AssignedAgent")
+  sentMessages          Message[]         @relation("SenderUser")
+  customerNotes         CustomerNote[]
+  activityLogs          ActivityLog[]
+  invitationsCreated    WorkspaceInvitation[] @relation("InvitationSender")
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([email])
+}
+
+// -----------------------------------------------------------------------------
+// BUSINESS & WORKSPACE (MULTI-TENANCY)
+// -----------------------------------------------------------------------------
+
+model Business {
+  id                    String            @id @default(uuid())
+  name                  String
+  slug                  String            @unique
+  logoUrl               String?
+  industry              String?
+  country               String            @default("NG")
+  timezone              String            @default("Africa/Lagos")
+  currency              String            @default("NGN")
+  
+  ownerId               String
+  owner                 User              @relation("BusinessOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  
+  workspaces            Workspace[]
+  subscriptions         Subscription[]
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([slug])
+  @@index([ownerId])
+}
+
+model Workspace {
+  id                    String            @id @default(uuid())
+  name                  String
+  slug                  String
+  description           String?
+  
+  businessId            String
+  business              Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  members               WorkspaceMember[]
+  invitations           WorkspaceInvitation[]
+  socialAccounts        SocialAccount[]
+  customers             Customer[]
+  conversations         Conversation[]
+  automationRules       AutomationRule[]
+  activityLogs          ActivityLog[]
+  webhookEvents         WebhookEvent[]
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@unique([businessId, slug])
+  @@index([businessId])
+}
+
+model WorkspaceMember {
+  id                    String            @id @default(uuid())
+  role                  UserRole          @default(SUPPORT_AGENT)
+  isOnline              Boolean           @default(false)
+  
+  userId                String
+  user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  workspaceId           String
+  workspace             Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId])
+  @@index([userId])
+}
+
+model WorkspaceInvitation {
+  id                    String            @id @default(uuid())
+  email                 String
+  role                  UserRole          @default(SUPPORT_AGENT)
+  token                 String            @unique
+  status                InvitationStatus  @default(PENDING)
+  expiresAt             DateTime
+  
+  workspaceId           String
+  workspace             Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  invitedById           String
+  invitedBy             User              @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([workspaceId])
+  @@index([token])
+  @@index([email])
+}
+
+// -----------------------------------------------------------------------------
+// SOCIAL MEDIA INTEGRATIONS
+// -----------------------------------------------------------------------------
+
+model SocialAccount {
+  id                    String              @id @default(uuid())
+  platform              SocialPlatform
+  externalAccountId     String              // Platform-specific ID (e.g. Facebook Page ID, WhatsApp Phone ID)
+  accountName           String
+  accountUsername       String?
+  avatarUrl             String?
+  status                SocialAccountStatus @default(CONNECTED)
+  
+  // Encrypted Credentials (AES-256)
+  accessTokenEncrypted  String
+  refreshTokenEncrypted String?
+  tokenExpiresAt        DateTime?
+  tokenScopes           String?
+  metadata              Json?               // Platform-specific configs (webhook sub ID, phone number, etc.)
+  
+  lastSyncedAt          DateTime?
+  errorMessage          String?
+  
+  workspaceId           String
+  workspace             Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  conversations         Conversation[]
+  
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@unique([workspaceId, platform, externalAccountId])
+  @@index([workspaceId])
+  @@index([platform])
+}
+
+// -----------------------------------------------------------------------------
+// CUSTOMER CRM
+// -----------------------------------------------------------------------------
+
+model Customer {
+  id                    String            @id @default(uuid())
+  displayName           String
+  email                 String?
+  phoneNumber           String?
+  avatarUrl             String?
+  customFields          Json?
+  
+  workspaceId           String
+  workspace             Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  identities            CustomerIdentity[]
+  conversations         Conversation[]
+  notes                 CustomerNote[]
+  tags                  CustomerTagOnCustomer[]
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([workspaceId])
+  @@index([email])
+  @@index([phoneNumber])
+}
+
+model CustomerIdentity {
+  id                    String            @id @default(uuid())
+  platform              SocialPlatform
+  externalUserId        String            // Platform Scoped User ID (PSID, Phone, Handle)
+  profileName           String?
+  profileHandle         String?
+  profilePicUrl         String?
+  
+  customerId            String
+  customer              Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@unique([platform, externalUserId])
+  @@index([customerId])
+}
+
+model CustomerTag {
+  id                    String                  @id @default(uuid())
+  name                  String
+  colorHex              String                  @default("#0d6efd")
+  workspaceId           String
+  
+  customers             CustomerTagOnCustomer[]
+  conversations         ConversationTag[]
+  
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+model CustomerTagOnCustomer {
+  customerId            String
+  customer              Customer                @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tagId                 String
+  tag                   CustomerTag             @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime                @default(now())
+
+  @@id([customerId, tagId])
+}
+
+model CustomerNote {
+  id                    String            @id @default(uuid())
+  content               String
+  
+  customerId            String
+  customer              Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  
+  authorId              String
+  author                User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([customerId])
+}
+
+// -----------------------------------------------------------------------------
+// CONVERSATIONS & UNIFIED MESSAGING ENGINE
+// -----------------------------------------------------------------------------
+
+model Conversation {
+  id                    String                @id @default(uuid())
+  externalThreadId      String?               // Platform-specific thread/conversation ID
+  status                ConversationStatus    @default(UNASSIGNED)
+  priority              ConversationPriority  @default(MEDIUM)
+  subject               String?
+  unreadCount           Int                   @default(0)
+  lastMessageSnippet    String?
+  lastMessageAt         DateTime              @default(now())
+  
+  workspaceId           String
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  socialAccountId       String
+  socialAccount         SocialAccount         @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  
+  customerId            String
+  customer              Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  
+  assignedAgentId       String?
+  assignedAgent         User?                 @relation("AssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  
+  messages              Message[]
+  tags                  ConversationTag[]
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, lastMessageAt])
+  @@index([assignedAgentId])
+  @@index([customerId])
+  @@index([socialAccountId])
+}
+
+model ConversationTag {
+  conversationId        String
+  conversation          Conversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  tagId                 String
+  tag                   CustomerTag           @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime              @default(now())
+
+  @@id([conversationId, tagId])
+}
+
+model Message {
+  id                    String                @id @default(uuid())
+  externalMessageId     String?               // ID returned by provider or webhook
+  direction             MessageDirection
+  deliveryStatus        MessageDeliveryStatus @default(PENDING)
+  content               String?
+  
+  // Metadata & Payloads
+  metadata              Json?                 // Provider-specific raw payload or delivery receipts
+  failedReason          String?
+  sentAt                DateTime              @default(now())
+  deliveredAt           DateTime?
+  readAt                DateTime?
+  
+  conversationId        String
+  conversation          Conversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  senderUserId          String?               // Set when an internal agent sent the message
+  senderUser            User?                 @relation("SenderUser", fields: [senderUserId], references: [id], onDelete: SetNull)
+  
+  attachments           MessageAttachment[]
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([conversationId, sentAt])
+  @@index([externalMessageId])
+}
+
+model MessageAttachment {
+  id                    String                @id @default(uuid())
+  type                  AttachmentType
+  url                   String
+  filename              String?
+  mimeType              String?
+  sizeBytes             Int?
+  
+  messageId             String
+  message               Message               @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([messageId])
+}
+
+// -----------------------------------------------------------------------------
+// WEBHOOK IDEMPOTENCY & BACKGROUND WORKER LOGS
+// -----------------------------------------------------------------------------
+
+model WebhookEvent {
+  id                    String                @id @default(uuid())
+  platform              SocialPlatform
+  externalEventId       String?
+  signature             String?
+  payload               Json
+  isProcessed           Boolean               @default(false)
+  processedAt           DateTime?
+  error                 String?
+  
+  workspaceId           String?
+  workspace             Workspace?            @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([platform, externalEventId])
+  @@index([isProcessed])
+}
+
+// -----------------------------------------------------------------------------
+// AUTOMATION & AUDIT LOGS
+// -----------------------------------------------------------------------------
+
+model AutomationRule {
+  id                    String                @id @default(uuid())
+  name                  String
+  description           String?
+  isActive              Boolean               @default(true)
+  triggerType           String                // e.g. "MESSAGE_RECEIVED", "CONVERSATION_UNANSWERED"
+  conditions            Json                  // Criteria evaluation rules
+  actions               Json                  // Actions to execute (assign, tag, auto-reply, notify)
+  
+  workspaceId           String
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([workspaceId, isActive])
+}
+
+model ActivityLog {
+  id                    String                @id @default(uuid())
+  action                String
+  resourceType          String
+  resourceId            String?
+  details               Json?
+  ipAddress             String?
+  userAgent             String?
+  
+  workspaceId           String
+  workspace             Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  
+  userId                String?
+  user                  User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  createdAt             DateTime              @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([userId])
+}
+
+// -----------------------------------------------------------------------------
+// SUBSCRIPTIONS & BILLING
+// -----------------------------------------------------------------------------
+
+model Subscription {
+  id                    String                @id @default(uuid())
+  plan                  SubscriptionPlan      @default(FREE_TRIAL)
+  status                SubscriptionStatus    @default(TRIALING)
+  provider              String?               // "PAYSTACK" | "STRIPE"
+  externalSubscriptionId String?
+  currentPeriodStart    DateTime              @default(now())
+  currentPeriodEnd      DateTime
+  cancelAtPeriodEnd     Boolean               @default(false)
+  
+  businessId            String
+  business              Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([businessId])
+}
+
