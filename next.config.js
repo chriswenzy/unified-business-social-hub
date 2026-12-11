@@ -11,7 +11,7 @@ const nextConfig = {
     ],
   },
   experimental: {
-    serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs', 'bullmq', 'ioredis'],
+    serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs'],
   },
 };
 

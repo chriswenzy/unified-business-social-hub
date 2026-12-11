@@ -1,21 +1,43 @@
-import { Queue } from 'bullmq';
-import { redis } from '../src/lib/redis.js';
+import {
+  enqueueJob,
+  claimNextJob,
+  completeJob,
+  failJob,
+  replayDeadLetters,
+  getQueueMetrics,
+} from '../src/lib/job-queue.js';
 
 /**
- * Queue definitions for asynchronous, decoupled background processing.
+ * Embedded SQLite-backed queue definitions for asynchronous offline processing.
  */
-const connection = {
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379', 10),
-  password: process.env.REDIS_PASSWORD || undefined,
-};
-
 export const QUEUE_NAMES = {
-  WEBHOOKS: 'social-webhook-events',
-  MESSAGES: 'social-message-dispatch',
-  NOTIFICATIONS: 'in-app-notifications',
+  WEBHOOKS: 'webhook-ingest',
+  MESSAGES: 'outbound-dispatch',
+  NOTIFICATIONS: 'notification-dispatch',
 };
 
-export const webhookQueue = new Queue(QUEUE_NAMES.WEBHOOKS, { connection });
-export const messageQueue = new Queue(QUEUE_NAMES.MESSAGES, { connection });
-export const notificationQueue = new Queue(QUEUE_NAMES.NOTIFICATIONS, { connection });
+export function enqueueWebhookJob(jobKey, payload, meta = {}) {
+  return enqueueJob({
+    queueName: QUEUE_NAMES.WEBHOOKS,
+    jobKey,
+    platform: meta.platform || payload?.platform || null,
+    accountKey: meta.accountKey || payload?.accountKey || null,
+    payload,
+    maxAttempts: meta.maxAttempts || 5,
+    runAt: meta.runAt || new Date(),
+  });
+}
+
+export function enqueueOutboundMessageJob(jobKey, payload, meta = {}) {
+  return enqueueJob({
+    queueName: QUEUE_NAMES.MESSAGES,
+    jobKey,
+    platform: meta.platform || payload?.platform || null,
+    accountKey: meta.accountKey || payload?.accountKey || null,
+    payload,
+    maxAttempts: meta.maxAttempts || 5,
+    runAt: meta.runAt || new Date(),
+  });
+}
+
+export { claimNextJob, completeJob, failJob, replayDeadLetters, getQueueMetrics };

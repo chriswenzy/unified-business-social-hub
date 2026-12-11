@@ -1,7 +1,8 @@
 {
   "name": "unified-business-social-hub",
   "version": "1.0.0",
-  "description": "Multi-tenant Unified Business Social Media Hub for customer messaging and omnichannel communication",
+  "description": "Offline-first reliable multi-platform messaging engine with deterministic chaos lab, conversation convergence, and embedded SQLite storage",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +12,7 @@
     "lint": "next lint",
     "test": "node tests/phase0-verification.test.mjs",
     "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "worker": "node workers/index.js"
@@ -21,11 +23,9 @@
     "axios": "^1.7.7",
     "bcryptjs": "^2.4.3",
     "bootstrap": "^5.3.3",
-    "bullmq": "^5.25.0",
     "chart.js": "^4.4.6",
     "date-fns": "^4.1.0",
     "formik": "^2.4.6",
-    "ioredis": "^5.4.1",
     "jose": "^5.9.6",
     "jsonwebtoken": "^9.0.2",
     "next": "^14.2.18",
