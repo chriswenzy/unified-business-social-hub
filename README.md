@@ -4,23 +4,27 @@ An offline-first, multi-platform messaging reliability engine with a determinist
 
 Runs completely locally with **embedded SQLite**, a **local append-only event log**, and **zero external services** (no Docker, no Redis, no PostgreSQL server, no live social media APIs, and no real customer data).
 
-## What This Project Builds
+## Current Status (Built vs. Planned)
 
-1. **Local Multi-Platform Simulator & Deterministic Chaos Lab**
-   - Four local platform simulators (Facebook Messenger, Instagram DM, WhatsApp Business, Telegram) using synthetic data.
-   - Each platform enforces its own webhook payload format, HMAC signature check, per-account rate limits (`429` + `Retry-After`), and platform messaging constraints (such as WhatsApp's 24-hour customer reply window).
-   - Driven by a seeded virtual clock so any failing run replays identically and shrinks down to a minimal failing event schedule.
+### Built (Phase 0 Scaffolding)
+- Next.js 14 App Router shell, Redux Toolkit store, and `/api/health` route
+- Embedded SQLite schema (`prisma/schema.prisma`) and Prisma client singleton (`src/lib/db.js`)
+- Local append-only JSONL event log (`src/lib/event-log.js`)
+- Embedded SQLite-backed job queue and replayable dead-letter queue (`src/lib/job-queue.js`, `workers/`)
+- Provider adapter base interface and registry (`src/integrations/`)
+- AES-256-GCM credential encryption, RBAC/workspace scoping helpers, and Phase 0 offline verification tests (`tests/phase0-verification.test.mjs`)
 
-2. **Convergent Conversation Model**
-   - Handles message edits, deletes, duplicates, and late/out-of-order arrivals so any delivery order converges to the exact same final conversation thread, verified with property tests.
-
-3. **Reliable Ingestion, Ordering & Outbound Delivery Engine**
-   - Append-only local event log (`src/lib/event-log.js`) and idempotent webhook ingestion.
-   - Embedded SQLite-backed job queue and replayable dead-letter queue (`src/lib/job-queue.js`, `workers/`).
-   - Per-account outbound backoff and rate-limit isolation so a throttled or down platform never blocks healthy platforms.
-
-4. **Next.js Inbox & Chaos Inspector UI**
-   - Built with Next.js App Router (JavaScript ES6+, React Bootstrap, Redux Toolkit) sitting on top of the engine to browse converged conversations, inspect queues/DLQ state, and trigger deterministic replay runs.
+### Planned (To Be Built in Coding Sessions)
+1. **Convergent Conversation State Model (Core Focus)** *(Planned)*
+   - Custom conversation state model handling message edits, deletes, duplicates, and late/out-of-order arrivals so any delivery order converges to the exact same final thread, verified with property tests.
+2. **Local Multi-Platform Simulators & Virtual Clock** *(Planned)*
+   - Four local simulators (Facebook Messenger, Instagram DM, WhatsApp Business, Telegram) with synthetic data, distinct webhook schemas, HMAC signature checks, `429` rate limits, and WhatsApp's 24-hour reply window.
+3. **Deterministic Chaos Harness & Schedule Shrinker** *(Planned)*
+   - Seeded virtual-clock fault runner so any failing run replays identically and shrinks to a minimal failing event schedule.
+4. **Outbound Delivery, Per-Account Backoff & Isolation** *(Planned)*
+   - Per-platform/per-account rate limiting and backoff so throttling or outages on one platform never block healthy platforms.
+5. **Next.js Unified Inbox & Replay Inspector UI** *(Planned)*
+   - Thin UI on top of the engine to inspect converged threads, queue/DLQ status, and replay schedules.
 
 ## Technology Stack
 

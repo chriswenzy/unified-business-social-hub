@@ -25,14 +25,14 @@ export default function HomePage() {
               <div className="card h-100 shadow-sm border-0 bg-white p-3">
                 <div className="card-body">
                   <h6 className="text-muted text-uppercase fw-semibold mb-2" style={{ fontSize: '0.8rem' }}>
-                    Deterministic Chaos Lab
+                    Planned: Chaos Lab
                   </h6>
                   <h4 className="fw-bold mb-3">4 Local Simulators</h4>
                   <ul className="list-unstyled text-secondary small mb-0">
-                    <li className="mb-1">✔ Facebook, Instagram, WhatsApp & Telegram</li>
-                    <li className="mb-1">✔ Seeded virtual clock & exact replay</li>
-                    <li className="mb-1">✔ Failure schedule shrinking</li>
-                    <li className="mb-1">✔ 429 rate limits & 24h reply windows</li>
+                    <li className="mb-1">○ Facebook, Instagram, WhatsApp & Telegram</li>
+                    <li className="mb-1">○ Seeded virtual clock & exact replay</li>
+                    <li className="mb-1">○ Failure schedule shrinking</li>
+                    <li className="mb-1">○ 429 rate limits & 24h reply windows</li>
                   </ul>
                 </div>
               </div>
@@ -59,13 +59,13 @@ export default function HomePage() {
               <div className="card h-100 shadow-sm border-0 bg-white p-3">
                 <div className="card-body">
                   <h6 className="text-muted text-uppercase fw-semibold mb-2" style={{ fontSize: '0.8rem' }}>
-                    Reliability Core
+                    Planned: Reliability Core
                   </h6>
                   <h4 className="fw-bold mb-3">Convergent Threads</h4>
                   <ul className="list-unstyled text-secondary small mb-0">
-                    <li className="mb-1">✔ Idempotent webhook ingestion</li>
-                    <li className="mb-1">✔ Edits, deletes & late arrivals</li>
-                    <li className="mb-1">✔ Per-account backoff & isolation</li>
+                    <li className="mb-1">○ Convergent state (edits, deletes, late arrivals)</li>
+                    <li className="mb-1">○ Idempotent webhook ingestion</li>
+                    <li className="mb-1">○ Per-account backoff & isolation</li>
                     <li className="mb-1">✔ Multi-tenant workspace scoping</li>
                   </ul>
                 </div>
